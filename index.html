@@ -113,20 +113,22 @@ $('swap').addEventListener('click',function(){toRub=!toRub;val='';draw()});
 $('rate').addEventListener('click',function(){$('inp').value=String(rate).replace('.',',');$('dlg').showModal();$('inp').select()});
 $('dlg').querySelector('form').addEventListener('submit',function(e){e.preventDefault();$('dlg').close();var v=parseFloat($('inp').value.replace(',','.'));if(ok(v)&&v!==rate){mine=v;put('mine',v);pick()}draw()});
 $('auto').addEventListener('click',function(){$('dlg').close();mine=NaN;put('mine',null);pick();draw();checked=0;update()});
-// свежий курс: Центробанк, если не ответил, два запасных источника; без интернета остаётся последний
+// свежий курс: спрашиваем всех сразу, Центробанк главнее запасных; без интернета остаётся последний
 var vnd=function(d){return d.vnd.rub*1e5},SRC=[
 ['https://www.cbr-xml-daily.ru/daily_json.js',function(d){var v=d.Valute.VND;return v.Value/v.Nominal*1e5}],
 ['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/vnd.min.json',vnd],
 ['https://latest.currency-api.pages.dev/v1/currencies/vnd.min.json',vnd]];
-function load(i){
- if(i>=SRC.length){checked=0;return}
- var c=new AbortController(),t=setTimeout(function(){c.abort()},8000);
- fetch(SRC[i][0],{cache:'no-store',signal:c.signal}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
-  clearTimeout(t);var v=Math.round(SRC[i][1](d));if(!ok(v))throw 0;
-  auto=v;day=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});put('auto',v);put('day',day);pick();draw();
- }).catch(function(){clearTimeout(t);load(i+1)});
+function update(){
+ if(Date.now()-checked<36e5)return;
+ checked=Date.now();var best=SRC.length,left=SRC.length;
+ SRC.forEach(function(src,i){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},25000);
+  fetch(src[0],{cache:'no-store',signal:c.signal}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
+   var v=Math.round(src[1](d));if(!ok(v))throw 0;if(i>best)return;best=i;
+   auto=v;day=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});put('auto',v);put('day',day);pick();draw();
+  }).catch(function(){}).then(function(){clearTimeout(t);if(!--left&&best===SRC.length)checked=0});
+ });
 }
-function update(){if(Date.now()-checked<36e5)return;checked=Date.now();load(0)}
 addEventListener('online',update);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)update()});
 addEventListener('keydown',function(e){if($('dlg').open)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('del');else if(e.key==='Escape')key('clr')});
